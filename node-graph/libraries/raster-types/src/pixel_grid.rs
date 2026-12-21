@@ -5,7 +5,9 @@ use core_types::color::float_to_srgb_u8;
 use core_types::color::*;
 use dyn_any::StaticType;
 use glam::{DAffine2, DVec2};
+use image::Rgb;
 use std::borrow::Cow;
+use std::io::{Cursor, Seek};
 use std::vec::Vec;
 
 mod base64_serde {
@@ -307,16 +309,47 @@ impl PixelGrid<Color> {
 
 /// A TGA file has no signature to recognize it by, so a file of no recognized format is tried as one.
 fn decode(data: &[u8]) -> Result<::image::DynamicImage, ImageError> {
-	let format = ::image::guess_format(data).unwrap_or(::image::ImageFormat::Tga);
-	::image::load_from_memory_with_format(data, format).map_err(|error| {
-		// The memory limit error carries no size, which the header gives
-		if let ::image::ImageError::Limits(_) = error
-			&& let Ok((width, height)) = ::image::ImageReader::with_format(std::io::Cursor::new(data), format).into_dimensions()
-		{
-			return ImageError::TooLarge { width, height };
+	let mut data_cursor = Cursor::new(data);
+
+	let is_raw = rawkit::is_a_camera_raw(&mut data_cursor);
+	data_cursor.seek(std::io::SeekFrom::Start(0)).unwrap();
+
+	if is_raw {
+		log::info!("is a raw file");
+		// Try to decode it as a RAW camera file
+		match rawkit::RawImage::decode(data_cursor) {
+			Ok(image) => {
+				// if let Ok(image) = rawkit::RawImage::decode(cursor) {
+				let processed = image.process_16bit();
+
+				// If this panics the image is wayyy too big
+				let buffer = ::image::ImageBuffer::<Rgb<u16>, Vec<u16>>::from_raw(processed.width.try_into().unwrap(), processed.height.try_into().unwrap(), processed.data);
+
+				if let Some(b) = buffer {
+					return Ok(::image::DynamicImage::from(b));
+				}
+			}
+			Err(err) => {
+				log::info!("error: {:?}", err)
+			}
 		}
-		ImageError::Undecodable(error)
-	})
+	}
+
+	let format = ::image::guess_format(data).unwrap_or(::image::ImageFormat::Tga);
+	match ::image::load_from_memory_with_format(data, format) {
+		Ok(dyn_image) => Ok(dyn_image),
+		Err(error) => {
+			log::info!("error: {:?}", error);
+			// The memory limit error carries no size, which the header gives
+			if let ::image::ImageError::Limits(_) = error
+				&& let Ok((width, height)) = ::image::ImageReader::with_format(std::io::Cursor::new(data), format).into_dimensions()
+			{
+				return Err(ImageError::TooLarge { width, height });
+			}
+
+			Err(ImageError::Undecodable(error))
+		}
+	}
 }
 
 use super::*;

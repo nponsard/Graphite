@@ -121,18 +121,29 @@ struct ArwIfd {
 	strip_byte_counts: StripByteCounts,
 }
 
+pub fn is_a_camera_raw<R: Read + Seek>(reader: R) -> bool {
+	match TiffRead::new(reader) {
+		Ok(mut file) => Ifd::new_first_ifd(&mut file)
+			.map(|ifd| metadata::identify::identify_camera_model(&ifd, &mut file).is_some())
+			.unwrap_or(false),
+		Err(_) => false,
+	}
+}
+
 impl RawImage {
 	/// Create a [`RawImage`] from an input stream.
 	///
 	/// Decodes the contents of `reader` and extracts raw pixel data and metadata.
-	pub fn decode<R: Read + Seek>(reader: &mut R) -> Result<RawImage, DecoderError> {
+	pub fn decode<R: Read + Seek>(reader: R) -> Result<RawImage, DecoderError> {
 		let mut file = TiffRead::new(reader)?;
 		let ifd = Ifd::new_first_ifd(&mut file)?;
 
-		let camera_model = metadata::identify::identify_camera_model(&ifd, &mut file).unwrap();
+		let camera_model = metadata::identify::identify_camera_model(&ifd, &mut file);
 		let orientation = ifd.get_value::<Orientation, _>(&mut file)?;
 
-		let mut raw_image = if camera_model.model == "DSLR-A100" {
+		let mut raw_image = if let Some(ref model) = camera_model
+			&& model.model == "DSLR-A100"
+		{
 			decoder::arw1::decode_a100(ifd, &mut file)
 		} else {
 			let sub_ifd = ifd.get_value::<SubIfd, _>(&mut file)?;
@@ -148,7 +159,7 @@ impl RawImage {
 			}
 		};
 
-		raw_image.camera_model = Some(camera_model);
+		raw_image.camera_model = camera_model;
 		raw_image.orientation = orientation;
 
 		raw_image.calculate_conversion_matrices();
