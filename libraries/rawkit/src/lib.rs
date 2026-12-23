@@ -153,9 +153,11 @@ impl RawImage {
 				decoder::uncompressed::decode(sub_ifd, &mut file)
 			} else if arw_ifd.strip_byte_counts[0] == arw_ifd.image_width * arw_ifd.image_height {
 				decoder::arw2::decode(sub_ifd, &mut file)
+			} else if arw_ifd.compression == CompressionValue::JPEG {
+				decoder::lossless::decode(sub_ifd, &mut file)
 			} else {
 				// TODO: implement for arw 1.
-				todo!()
+				return Err(DecoderError::UnsupportedFormat);
 			}
 		};
 
@@ -308,4 +310,6 @@ pub enum DecoderError {
 	IoError(#[from] std::io::Error),
 	#[error("The thumbnail format is unsupported")]
 	UnsupportedThumbnailFormat,
+	#[error("This format is unsupported")]
+	UnsupportedFormat,
 }

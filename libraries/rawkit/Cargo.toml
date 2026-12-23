@@ -13,19 +13,26 @@ repository = "https://github.com/GraphiteEditor/Graphite/tree/master/libraries/r
 documentation = "https://docs.rs/rawkit"
 
 [features]
-rawkit-tests = ["dep:image", "dep:libraw-rs", "dep:reqwest", "dep:rayon"]
+rawkit-tests = ["dep:libraw-rs", "dep:reqwest", "dep:rayon"]
 
 [dependencies]
 # Local dependencies
 rawkit-proc-macros = { version = "0.1.0", path = "rawkit-proc-macros" }
 
+# , path = "../../../zune-image/crates/zune-jpeg"
+zune-jpeg = { version = "0.5.19" }
+
+env_logger.workspace = true
+
+jpeg-decoder = "0.3"
+
 # Required dependencies
 bitstream-io = "4.9.0"
+image = { workspace = true }
 num_enum = "0.7.5"
 thiserror = "2.0.17"
 
 # Optional dependencies (should be dev dependencies, but Cargo currently doesn't allow optional dev dependencies)
-image = { version = "0.25.9", optional = true }
 reqwest = { version = "0.13", optional = true, features = ["blocking"] }
 libraw-rs = { version = "0.0.4", optional = true }
 rayon = { version = "1.11.0", optional = true }
